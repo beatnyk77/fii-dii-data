@@ -152,16 +152,22 @@ async function fetchNSE() {
             await refreshNSESession();
         }
 
-        // Fallback to proxy
+        // Fallback: a proxy we control (e.g. a Cloudflare Worker) set via the
+        // NSE_PROXY_URL secret. NSE blocks GitHub-hosted runner IPs, and the old
+        // public allorigins.win fallback is dead (HTTP 522), so it was removed.
+        const proxyBase = process.env.NSE_PROXY_URL;
+        if (!proxyBase) {
+            throw new Error("NSE blocked direct fetch from this runner and NSE_PROXY_URL is not set");
+        }
         const safeUrl = `${CONFIG.NSE_API}?t=${Date.now()}`;
-        const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(safeUrl)}`;
-        const pRes = await axios.get(proxyUrl, { timeout: CONFIG.TIMEOUTS.cash });
-        let parsed = null;
-        try { parsed = pRes.data && pRes.data.contents ? JSON.parse(pRes.data.contents) : null; }
-        catch { throw new Error("NSE proxy returned a non-JSON body"); }
+        const pRes = await axios.get(`${proxyBase}?url=${encodeURIComponent(safeUrl)}`, {
+            headers: process.env.NSE_PROXY_KEY ? { "x-proxy-key": process.env.NSE_PROXY_KEY } : {},
+            timeout: CONFIG.TIMEOUTS.cash
+        });
+        const parsed = typeof pRes.data === "string" ? JSON.parse(pRes.data) : pRes.data;
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
 
-        throw new Error("NSE API & Proxy both returned empty or non-array response");
+        throw new Error("NSE direct and proxy both returned empty or non-array response");
     }, "NSE cash API");
 }
 
