@@ -35,6 +35,9 @@ jobs:
       - name: 📡 Fetch NSE FII/DII data
         id: fetch
         run: npm run fetch
+        env:
+          NSE_PROXY_URL: ${{ secrets.NSE_PROXY_URL }}
+          NSE_PROXY_KEY: ${{ secrets.NSE_PROXY_KEY }}
         # Script exits with code 1 on critical failure — this step will fail
         # and prevent corrupt data from being committed.
 
@@ -72,3 +75,4 @@ jobs:
           done
           echo "::error::Could not push the data update after 4 attempts"
           exit 1
+

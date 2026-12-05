@@ -171,6 +171,23 @@ async function fetchNSE() {
     }, "NSE cash API");
 }
 
+// Direct fetch first; on failure (e.g. NSE blocking runner IPs) go through the
+// proxy in NSE_PROXY_URL if set. A 404 means "not published" and is not retried via proxy.
+async function getFao(url) {
+    const opts = { headers: { ...HEADERS, Cookie: nseCookies }, timeout: CONFIG.TIMEOUTS.fao };
+    try {
+        return await axios.get(url, opts);
+    } catch (err) {
+        const proxyBase = process.env.NSE_PROXY_URL;
+        if (!proxyBase || (err.response && err.response.status === 404)) throw err;
+        return axios.get(`${proxyBase}?url=${encodeURIComponent(url)}`, {
+            headers: process.env.NSE_PROXY_KEY ? { "x-proxy-key": process.env.NSE_PROXY_KEY } : {},
+            timeout: CONFIG.TIMEOUTS.fao,
+            responseType: 'text'
+        });
+    }
+}
+
 // ── Fetch F&O OI CSV ─────────────────────────────────────────────────────────
 async function fetchFaoOi(dateStr) {
     const MONTHS = { Jan:'01',Feb:'02',Mar:'03',Apr:'04',May:'05',Jun:'06',Jul:'07',Aug:'08',Sep:'09',Oct:'10',Nov:'11',Dec:'12' };
@@ -191,7 +208,7 @@ async function fetchFaoOi(dateStr) {
     for (const url of urls) {
         try {
             const response = await withRetry(
-                () => axios.get(url, { headers: { ...HEADERS, Cookie: nseCookies }, timeout: CONFIG.TIMEOUTS.fao }),
+                () => getFao(url),
                 `F&O CSV (${url})`
             );
             // Only accept a body that actually parses — an HTML error page
@@ -520,3 +537,4 @@ if (require.main === module) {
 }
 
 module.exports = { fetchAndProcessData, getLatestData, getHistoryData, getSectorData, getFetchLogs, backfillMissingFao, rowHasFao, parseFao, applyFao };
+
